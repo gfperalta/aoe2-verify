@@ -1,5 +1,5 @@
 // =============================
-// Lógica de la sección: Análisis de partida (búsqueda)
+// Lógica de la sección: Partidas (página principal)
 // =============================
 
 let casterInput = null;
@@ -31,49 +31,41 @@ function initCasterBuscarSection() {
   if (!section) return;
 
   section.innerHTML = `
-    <div class="page-head">
-      <h2 class="page-title">Análisis de partida</h2>
-      <p class="page-sub">Busca a un jugador para conocer a sus rivales en su partida actual o en una anterior.</p>
-    </div>
-
     <div class="caster-layout">
       <aside class="caster-side">
         <div class="field caster-search">
           ${icono("search", 20)}
-          <input
-            type="text"
-            id="casterInput"
-            class="input"
-            placeholder="Escribe un nombre de jugador..."
-            aria-label="Nombre del jugador"
-            autocomplete="off"
-          />
+          <input type="text" id="casterInput" class="input" placeholder="Buscar un jugador…" aria-label="Buscar un jugador" autocomplete="off" />
         </div>
-
         <div id="casterResults" class="card caster-results"></div>
-
-        <div class="card auto-monitor">
-          <label>
-            <input type="checkbox" id="autoMonitorCheck" disabled />
-            Buscar nuevas partidas cada
-          </label>
-          <select id="autoMonitorSelect" aria-label="Intervalo de búsqueda" disabled>
-            <option value="5" selected>5 segundos</option>
-            <option value="10">10 segundos</option>
-            <option value="20">20 segundos</option>
-            <option value="30">30 segundos</option>
-            <option value="60">60 segundos</option>
-          </select>
-          <div id="autoMonitorIndicator" class="auto-monitor-indicator" style="display:none;">
-            <div class="spinner-circle"></div>
-            <span class="countdown">0</span>
-          </div>
-        </div>
+        <section id="listaEnVivo" class="card lista-vivo"></section>
+        <section class="card lista-resto"><div id="listaResto"></div></section>
       </aside>
 
-      <section class="caster-main">
+      <section class="card caster-main sin-partida">
         <div id="casterMatchesContainer" class="caster-matches-container" style="display:none;"></div>
-        <div class="caster-empty">Busca a un jugador para ver aquí su partida actual o las anteriores.</div>
+        <div class="caster-empty">Busca o elige un jugador para ver aquí su partida.</div>
+        <div class="match-foot">
+          <div id="casterPaginacion"></div>
+          <div class="auto-monitor">
+            <label>
+              <input type="checkbox" id="autoMonitorCheck" disabled />
+              <span>Buscar <span class="largo">nuevas partidas </span>cada</span>
+            </label>
+            <select id="autoMonitorSelect" aria-label="Intervalo de búsqueda" disabled>
+              <option value="5" selected>5 s</option>
+              <option value="10">10 s</option>
+              <option value="20">20 s</option>
+              <option value="30">30 s</option>
+              <option value="60">60 s</option>
+            </select>
+            <div id="autoMonitorIndicator" class="auto-monitor-indicator" style="display:none;">
+              <div class="spinner-circle"></div>
+              <span class="countdown">0</span>
+            </div>
+          </div>
+          <div id="casterAccion"></div>
+        </div>
       </section>
     </div>
   `;
@@ -81,51 +73,14 @@ function initCasterBuscarSection() {
   casterInput = document.querySelector("#casterInput");
   casterResults = document.querySelector("#casterResults");
   casterContainer = document.querySelector("#casterMatchesContainer");
-
-  const autoMonitorCheck = document.getElementById("autoMonitorCheck");
-  const autoMonitorSelect = document.getElementById("autoMonitorSelect");
-  const autoMonitorContainer = document.querySelector(".auto-monitor");
-
-  // 🔹 Estado inicial seguro y consistente
-  autoMonitorContainer.style.visibility = "hidden"; // no visible al inicio
-  autoMonitorCheck.checked = false;                 // por si acaso
-  autoMonitorCheck.disabled = true;                 // checkbox inicialmente inactivo
-  autoMonitorSelect.disabled = true;                // select inicialmente inactivo
-
-  // 🔹 Ocultar la sección completa al inicio
-  autoMonitorContainer.style.visibility = "hidden";
-  document.getElementById("autoMonitorSelect").disabled = true;
-
+  monitorDelay = 5;
 
   casterInput.addEventListener("input", handleCasterInput);
-  document
-    .getElementById("autoMonitorCheck")
-    .addEventListener("change", toggleAutoMonitor);
-  document
-    .getElementById("autoMonitorSelect")
-    .addEventListener("change", updateMonitorDelay);
+  casterInput.addEventListener("focus", () => casterInput.select());
+  document.getElementById("autoMonitorCheck").addEventListener("change", toggleAutoMonitor);
+  document.getElementById("autoMonitorSelect").addEventListener("change", updateMonitorDelay);
 
-  // 🔹 Cuando se escribe algo, desactivar controles y ocultar resultados
-  casterInput.addEventListener("input", () => {
-    // Ocultar toda la sección de monitoreo (label + checkbox + select)
-    autoMonitorContainer.style.visibility = "hidden";
-    casterContainer.style.display = "none"; // Mantén el contenedor oculto
-  });
-
-  // 🔹 Enfocar y seleccionar texto automáticamente
-  casterInput.focus();
-  casterInput.select();
-
-  casterInput.addEventListener("focus", () => {
-    casterInput.select();
-    // 🔹 Si el campo está vacío, mostrar las últimas búsquedas
-    if (!casterInput.value.trim()) {
-      renderBusquedasRecientes();
-    }
-  });
-
-  // 🔹 Mostrar las últimas búsquedas apenas se entra a la pantalla
-  renderBusquedasRecientes();
+  pintarListas();
 }
 
 // =============================
@@ -158,138 +113,6 @@ function guardarBusquedaReciente(profileId, playerName) {
   }
 }
 
-// =============================
-// "EN VIVO" en las búsquedas recientes
-// =============================
-// Por cada jugador del historial se pide SOLO su partida más reciente
-// (per_page=1, ~4 KB) y, si todavía no tiene hora de fin, se muestra "EN VIVO".
-// Para no chocar con el límite de peticiones de la API pública (~16 por
-// ventana corta): se consulta en lotes pequeños, se recuerda el resultado
-// un rato, se deduplican consultas y, si la API responde 429, se pausa esa
-// pasada (lo que falte se completa en la siguiente, unos segundos después)
-// sin mostrar nada falso. Mientras la lista esté a la vista se refresca
-// sola cada EN_VIVO_REFRESCO_MS.
-const EN_VIVO_TTL_MS = 25000;        // cuánto se reutiliza un resultado
-const EN_VIVO_TTL_ERROR_MS = 10000;  // tras un error, esperar antes de reintentar
-const EN_VIVO_REFRESCO_MS = 30000;   // cada cuánto se refresca la lista visible
-const EN_VIVO_MAX_HORAS = 4;         // una partida "sin fin" más vieja se considera abandonada
-const EN_VIVO_LOTE = 4;              // consultas simultáneas
-const EN_VIVO_PAUSA_MS = 3000;       // espera entre lotes (con 20 jugadores evita superar el límite de la API)
-const enVivoCache = new Map();       // profileId -> { live, ts, error }
-const enVivoPendiente = new Set();
-let enVivoTimer = null;
-let enVivoIntervalo = null;
-let enVivoEnCurso = false;
-
-// Devuelve true/false (en vivo o no), "limite" si la API respondió 429,
-// o null ante cualquier otro error (red, 5xx...)
-async function consultarEnVivo(profileId) {
-  try {
-    const url = `https://data.aoe2companion.com/api/matches?direction=forward&profile_ids=${encodeURIComponent(profileId)}&search=&leaderboard_ids=&page=1&per_page=1&language=es&_=${Date.now()}`;
-    const res = await fetch(url, { cache: "no-store" });
-    if (res.status === 429) return "limite";
-    if (!res.ok) return null; // error: no sabemos
-    const data = await res.json();
-    const m = data.matches && data.matches[0];
-    if (!m) return false;
-    const horas = (Date.now() - new Date(m.started).getTime()) / 3600000;
-    return !m.finished && horas <= EN_VIVO_MAX_HORAS;
-  } catch {
-    return null;
-  }
-}
-
-// Muestra u oculta la etiqueta en las filas visibles según lo que hay en caché.
-// Con reordenar=true además pone primero a los que están en vivo; dentro de
-// cada grupo se respeta el orden del historial (el más reciente arriba). Solo
-// se reordena al terminar una pasada, para que la lista no se mueva mientras
-// van llegando los resultados.
-function aplicarEnVivo(reordenar = false) {
-  const filas = [...document.querySelectorAll("#casterResults .recent-row")];
-  filas.forEach((row) => {
-    const c = enVivoCache.get(String(row.dataset.profileId));
-    const badge = row.querySelector(".live-badge");
-    if (badge) badge.hidden = !(c && c.live);
-  });
-
-  if (!reordenar || !filas.length) return;
-  const enVivo = (row) => (row.querySelector(".live-badge")?.hidden === false ? 1 : 0);
-  const ordenadas = [...filas].sort(
-    (a, b) => enVivo(b) - enVivo(a) || Number(a.dataset.orden) - Number(b.dataset.orden)
-  );
-  if (ordenadas.every((fila, i) => fila === filas[i])) return; // ya está en ese orden
-  const contenedor = filas[0].parentNode;
-  ordenadas.forEach((fila) => contenedor.appendChild(fila));
-}
-
-async function actualizarEnVivoRecientes() {
-  if (enVivoEnCurso) return; // ya hay una pasada en marcha
-  enVivoEnCurso = true;
-  try {
-    const ahora = Date.now();
-    const ids = obtenerBusquedasRecientes()
-      .map((r) => String(r.profileId))
-      .filter((id) => {
-        const c = enVivoCache.get(id);
-        const ttl = c && c.error ? EN_VIVO_TTL_ERROR_MS : EN_VIVO_TTL_MS;
-        return !enVivoPendiente.has(id) && !(c && ahora - c.ts < ttl);
-      });
-
-    let pausar = false;
-    for (let i = 0; i < ids.length && !pausar; i += EN_VIVO_LOTE) {
-      const lote = ids.slice(i, i + EN_VIVO_LOTE);
-      lote.forEach((id) => enVivoPendiente.add(id));
-      await Promise.all(
-        lote.map(async (id) => {
-          const vivo = await consultarEnVivo(id);
-          enVivoPendiente.delete(id);
-          if (vivo === "limite") pausar = true; // límite de la API: no insistir en esta pasada
-          if (vivo === null || vivo === "limite") {
-            // Error: conservar lo último que se sabía; se reintenta en la próxima pasada
-            const previo = enVivoCache.get(id);
-            enVivoCache.set(id, { live: previo ? previo.live : false, ts: Date.now(), error: true });
-          } else {
-            enVivoCache.set(id, { live: vivo, ts: Date.now() });
-          }
-        })
-      );
-      aplicarEnVivo();
-      // Pausa entre lotes para repartir las consultas en el tiempo
-      if (!pausar && i + EN_VIVO_LOTE < ids.length) await sleep(EN_VIVO_PAUSA_MS);
-    }
-    aplicarEnVivo(true); // los que están en vivo pasan al principio
-  } finally {
-    enVivoEnCurso = false;
-  }
-}
-
-// Refresco periódico: solo corre mientras la lista de recientes está a la
-// vista (se detiene solo al reemplazarla o al salir de la sección) y no
-// gasta peticiones si la pestaña está en segundo plano.
-function iniciarRefrescoEnVivo() {
-  if (enVivoIntervalo) return;
-  enVivoIntervalo = setInterval(() => {
-    if (!document.querySelector("#casterResults .recent-row")) {
-      detenerRefrescoEnVivo();
-      return;
-    }
-    if (document.hidden) return;
-    actualizarEnVivoRecientes();
-  }, EN_VIVO_REFRESCO_MS);
-}
-
-function detenerRefrescoEnVivo() {
-  clearInterval(enVivoIntervalo);
-  enVivoIntervalo = null;
-}
-
-// Al volver a la pestaña, refrescar de inmediato (respeta el tiempo de caché)
-document.addEventListener("visibilitychange", () => {
-  if (!document.hidden && document.querySelector("#casterResults .recent-row")) {
-    actualizarEnVivoRecientes();
-  }
-});
-
 // Quita una búsqueda del historial (para las que se hicieron solo por curiosidad)
 function eliminarBusquedaReciente(profileId) {
   try {
@@ -300,77 +123,136 @@ function eliminarBusquedaReciente(profileId) {
   }
 }
 
-function renderBusquedasRecientes(retardoEnVivoMs = 400) {
-  if (!casterResults) return;
+// =============================
+// Listas: "En vivo" y "El resto" (recientes y tu clan)
+// =============================
+// Cada jugador sale una sola vez y con un solo icono: el escudo si es de tu clan
+// (manda sobre lo demás) y el reloj si es una búsqueda reciente.
+function marcaJugador(profileId) {
+  if (esDeMiClan(profileId)) {
+    return `<span class="marca clan" title="Jugador de tu clan" role="img" aria-label="Jugador de tu clan">${icono("shield", 16)}</span>`;
+  }
+  const reciente = obtenerBusquedasRecientes().some((r) => String(r.profileId) === String(profileId));
+  return reciente
+    ? `<span class="marca reciente" title="Búsqueda reciente" role="img" aria-label="Búsqueda reciente">${icono("clock", 15)}</span>`
+    : `<span class="marca reciente" title="Tu jugador" role="img" aria-label="Tu jugador">${icono("user", 15)}</span>`;
+}
 
+function filaJugador(j, { conQuitar = false, alHistorial = false } = {}) {
+  const fila = document.createElement("div");
+  fila.className = "fila-jugador";
+  fila.dataset.profileId = j.profileId;
+  fila.title = `ID ${j.profileId}`;
+  if (String(j.profileId) === String(selectedCasterProfileId)) fila.classList.add("sel");
+  fila.innerHTML = `
+    ${marcaJugador(j.profileId)}
+    <button type="button" class="nick">${escapeHtml(j.name)}</button>
+    ${conQuitar ? `<button type="button" class="recent-delete-btn" title="Quitar del historial" aria-label="Quitar ${escapeHtml(j.name)} del historial">×</button>` : ""}
+  `;
+  fila.addEventListener("click", () => {
+    registrarBusqueda(j.profileId, j.name);
+    seleccionarJugadorCaster(j.profileId, j.name, { historial: alHistorial });
+  });
+  // El botón "×" elimina la entrada sin seleccionar al jugador
+  fila.querySelector(".recent-delete-btn")?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    eliminarBusquedaReciente(j.profileId);
+    pintarListas();
+    conectarEnVivo();
+  });
+  return fila;
+}
+
+function bloqueLista(titulo, icon, clase, jugadores, opciones) {
+  const bloque = document.createElement("div");
+  bloque.className = "bloque";
+  bloque.innerHTML = `<div class="bloque-titulo"><span class="marca ${clase}">${icono(icon, 14)}</span><span class="label">${titulo}</span></div><div class="rejilla"></div>`;
+  const rejilla = bloque.querySelector(".rejilla");
+  jugadores.forEach((j) => rejilla.appendChild(filaJugador(j, opciones)));
+  return bloque;
+}
+
+function pintarListas() {
+  const vivoCaja = document.getElementById("listaEnVivo");
+  const restoCaja = document.getElementById("listaResto");
+  if (!vivoCaja || !restoCaja) return;
+
+  const yo = obtenerMiJugador();
   const recientes = obtenerBusquedasRecientes();
-  if (!recientes.length) {
-    casterResults.innerHTML = "";
-    return;
+  const conocidos = new Map();
+  for (const j of [...miembrosClan, ...recientes, ...(yo ? [yo] : [])]) conocidos.set(String(j.profileId), j);
+
+  // En vivo: primero tú; después, las partidas que empezaron más recientemente
+  const miId = String(yo?.profileId ?? "");
+  const vivos = [...enVivo.entries()]
+    .filter(([id]) => conocidos.has(id))
+    .sort(([a, x], [b, y]) => (b === miId) - (a === miId) || y.started - x.started || conocidos.get(a).name.localeCompare(conocidos.get(b).name))
+    .map(([id]) => conocidos.get(id));
+
+  vivoCaja.innerHTML = `<div class="bloque-titulo vivo"><span class="punto" aria-hidden="true"></span><span class="label">En vivo</span><b class="num">${vivos.length || ""}</b></div>`;
+  if (vivos.length) {
+    const lista = document.createElement("div");
+    lista.className = "vivo-lista";
+    vivos.forEach((j) => lista.appendChild(filaJugador(j)));
+    vivoCaja.appendChild(lista);
+  } else {
+    vivoCaja.insertAdjacentHTML("beforeend", `<p class="vacio">${enVivoListo ? "Nadie está jugando ahora." : "Buscando partidas…"}</p>`);
   }
 
-  const frag = document.createDocumentFragment();
+  // El resto: recientes (la más reciente primero) y tu clan (por nick), sin repetir
+  const enJuego = new Set(vivos.map((j) => String(j.profileId)));
+  const resto = recientes.filter((r) => !enJuego.has(String(r.profileId)));
+  const idsRecientes = new Set(recientes.map((r) => String(r.profileId)));
+  const clan = miembrosClan
+    .filter((m) => !enJuego.has(String(m.profileId)) && !idsRecientes.has(String(m.profileId)))
+    .sort((a, b) => a.name.localeCompare(b.name, "es", { sensitivity: "base" }));
 
-  // Contenedor propio del historial (angosto y centrado), para no afectar
-  // el ancho de la lista de resultados cuando se escribe un nombre.
-  const lista = document.createElement("div");
-  lista.className = "recent-searches";
-  frag.appendChild(lista);
+  const desplazado = restoCaja.scrollTop;
+  restoCaja.innerHTML = "";
+  if (resto.length) restoCaja.appendChild(bloqueLista("Recientes", "clock", "reciente", resto, { conQuitar: true, alHistorial: true }));
+  if (clan.length) restoCaja.appendChild(bloqueLista("Tu clan · A–Z", "shield", "clan", clan));
+  if (!resto.length && !clan.length) {
+    restoCaja.innerHTML = `<p class="vacio">${yo ? "Aquí aparecerán tus búsquedas y tu clan." : "Aquí aparecerán tus búsquedas recientes."}</p>`;
+  }
+  restoCaja.scrollTop = desplazado;
+}
 
-  const label = document.createElement("div");
-  label.className = "recent-searches-label label";
-  label.textContent = "Búsquedas recientes";
-  lista.appendChild(label);
+// Lo llama scriptJugador.js cuando cambia quién está jugando o la lista del clan
+function alCambiarEnVivo() {
+  pintarListas();
+  mostrarPartidaInicial();
+}
 
-  // Los nicks se reparten en dos columnas (primero la de la izquierda, de
-  // arriba hacia abajo) para que quepan los 20 sin desplazarse
-  const rejilla = document.createElement("div");
-  rejilla.className = "recent-grid";
-  rejilla.style.setProperty("--filas", Math.ceil(recientes.length / 2));
-  lista.appendChild(rejilla);
+// Al entrar: tu partida si estás jugando; si no, la de quien empezó más
+// recientemente; si nadie está jugando, tu última partida. Solo una vez, y nunca
+// si ya elegiste a alguien.
+let partidaInicialMostrada = false;
 
-  recientes.forEach((r, posicion) => {
-    const row = document.createElement("div");
-    row.className = "search-row recent-row";
-    row.dataset.profileId = r.profileId;
-    row.dataset.orden = posicion; // orden del historial (para reordenar los "en vivo")
-    row.title = `ID ${r.profileId}`; // el ID solo se ve al pasar el mouse
-    // La fila del jugador que se está viendo queda resaltada
-    if (String(r.profileId) === String(selectedCasterProfileId)) row.classList.add("sel");
-    // Una sola línea: indicador "EN VIVO", nick y "×"
-    row.innerHTML = `
-      <span class="live-badge" hidden role="img" title="En vivo" aria-label="En vivo"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path class="lb-onda lb-onda2" d="M5.6 5.6a9 9 0 0 0 0 12.8M18.4 5.6a9 9 0 0 1 0 12.8"/><path class="lb-onda" d="M8.5 8.5a5 5 0 0 0 0 7M15.5 8.5a5 5 0 0 1 0 7"/><circle cx="12" cy="12" r="2" fill="currentColor" stroke="none"/></svg></span>
-      <div class="sr-name">${escapeHtml(r.name)}</div>
-      <button type="button" class="recent-delete-btn" title="Quitar del historial" aria-label="Quitar ${escapeHtml(r.name)} del historial">×</button>
-    `;
-    row.addEventListener("click", () => {
-      registrarBusqueda(r.profileId, r.name);
-      seleccionarJugadorCaster(r.profileId, r.name);
-    });
-    // El botón "×" elimina la entrada sin seleccionar al jugador
-    row.querySelector(".recent-delete-btn").addEventListener("click", (e) => {
-      e.stopPropagation();
-      eliminarBusquedaReciente(r.profileId);
-      renderBusquedasRecientes();
-    });
-    rejilla.appendChild(row);
-  });
+function mostrarPartidaInicial() {
+  if (partidaInicialMostrada || lastCasterSearch || !enVivoListo || !casterContainer) return;
+  if (document.querySelector(".quien-overlay")) return;
 
-  casterResults.innerHTML = "";
-  casterResults.appendChild(frag);
-
-  // Mostrar de inmediato lo que ya se sabe y refrescar lo que falte. Se
-  // espera un momento por si esta lista se reemplaza enseguida (p. ej. al
-  // restaurar una búsqueda al volver del dashboard): así no se gastan
-  // peticiones que competirían con la carga de las partidas.
-  aplicarEnVivo(true);
-  clearTimeout(enVivoTimer);
-  enVivoTimer = setTimeout(() => {
-    if (document.querySelector("#casterResults .recent-row")) {
-      actualizarEnVivoRecientes();
-      iniciarRefrescoEnVivo();
+  const yo = obtenerMiJugador();
+  let elegido = yo && enVivo.has(String(yo.profileId)) ? yo : null;
+  if (!elegido) {
+    const conocidos = [...miembrosClan, ...obtenerBusquedasRecientes()];
+    const reciente = [...enVivo.entries()].sort(([, x], [, y]) => y.started - x.started);
+    for (const [id] of reciente) {
+      elegido = conocidos.find((j) => String(j.profileId) === id);
+      if (elegido) break;
     }
-  }, retardoEnVivoMs);
+  }
+  elegido = elegido || yo;
+  if (!elegido) return;
+
+  partidaInicialMostrada = true;
+  seleccionarJugadorCaster(elegido.profileId, elegido.name, { historial: false, escribirNombre: false });
+}
+
+// Al elegir (o cambiar) "quién eres" se vuelve a mostrar la partida que toca
+function alCambiarMiJugador() {
+  partidaInicialMostrada = false;
+  lastCasterSearch = null;
 }
 
 // =============================
@@ -383,27 +265,30 @@ function handleCasterInput(e) {
   casterDebounceTimer = setTimeout(() => buscarJugadoresCaster(query), 400);
 }
 
+function mostrarResultados(html) {
+  casterResults.innerHTML = html;
+  casterResults.closest(".caster-side").classList.toggle("buscando", !!html);
+}
+
 async function buscarJugadoresCaster(query) {
   if (!query) {
-    // 🔹 Campo vacío: volver a mostrar las últimas búsquedas
-    renderBusquedasRecientes();
+    mostrarResultados(""); // campo vacío: volver a las listas
     return;
   }
   if (query.length < 3) {
-    casterResults.innerHTML = `<div class="hint">Escribe 3 o más caracteres para buscar.</div>`;
+    mostrarResultados(`<div class="hint">Escribe 3 o más caracteres para buscar.</div>`);
     return;
   }
-  casterResults.innerHTML = `<div class="hint">Buscando... <span class="loader-circle"></span></div>`;
+  mostrarResultados(`<div class="hint">Buscando... <span class="loader-circle"></span></div>`);
 
   try {
-    const url = `https://data.aoe2companion.com/api/profiles?search=${encodeURIComponent(
-      query
-    )}`;
+    const url = `https://data.aoe2companion.com/api/profiles?search=${encodeURIComponent(query)}`;
     const res = await fetch(url);
     const data = await res.json();
+    if (!casterInput || casterInput.value.trim() !== query) return; // ya se escribió otra cosa
     renderCasterSearchResults(data.profiles || []);
   } catch (e) {
-    casterResults.innerHTML = `<div class="hint error">Error: ${e.message}</div>`;
+    if (casterResults) mostrarResultados(`<div class="hint error">Error: ${escapeHtml(e.message)}</div>`);
   }
 }
 
@@ -412,7 +297,7 @@ async function buscarJugadoresCaster(query) {
 // =============================
 function renderCasterSearchResults(profiles) {
   if (!Array.isArray(profiles) || profiles.length === 0) {
-    casterResults.innerHTML = `<div class="hint">Jugador no encontrado.</div>`;
+    mostrarResultados(`<div class="hint">Jugador no encontrado.</div>`);
     return;
   }
 
@@ -424,9 +309,7 @@ function renderCasterSearchResults(profiles) {
     row.innerHTML = `
       <div class="sr-left">
         <div class="sr-name">${escapeHtml(p.name)}</div>
-        <div class="sr-meta">País: ${escapeHtml(p.country || "-")} • Clan: ${
-      p.clan || "-"
-    }</div>
+        <div class="sr-meta">País: ${escapeHtml(p.country || "-")} • Clan: ${escapeHtml(p.clan || "-")}</div>
       </div>
       <div class="sr-right">ID ${p.profileId}</div>
     `;
@@ -437,6 +320,7 @@ function renderCasterSearchResults(profiles) {
     frag.appendChild(row);
   });
 
+  mostrarResultados(" ");
   casterResults.innerHTML = "";
   casterResults.appendChild(frag);
 }
@@ -463,32 +347,30 @@ function registrarBusqueda(profileId, nombre) {
 // =============================
 // Seleccionar jugador
 // =============================
-function seleccionarJugadorCaster(profileId, playerName) {
+function seleccionarJugadorCaster(profileId, playerName, { historial = true, escribirNombre = true } = {}) {
   stopAutoMonitorVisual(); // 🟢 Detiene el monitoreo visual y timers previos
 
   // 🔹 Guardamos esta búsqueda como "la última", para poder restaurarla
   // si el usuario vuelve desde el dashboard.
   lastCasterSearch = { profileId, playerName };
+  partidaInicialMostrada = true;
 
   // 🔹 También la guardamos en el historial de búsquedas recientes
-  guardarBusquedaReciente(profileId, playerName);
+  if (historial) guardarBusquedaReciente(profileId, playerName);
 
   selectedCasterProfileId = profileId;
-  casterInput.value = playerName;
-  // El historial sigue visible (con el jugador elegido resaltado). La primera
-  // consulta de "EN VIVO" espera un poco para no competir con la carga de
-  // la partida por el límite de peticiones de la API.
-  renderBusquedasRecientes(5000);
+  casterInput.value = escribirNombre ? playerName : "";
+  mostrarResultados("");
+  pintarListas(); // el jugador elegido queda resaltado
+  conectarEnVivo(); // si es nuevo en la lista, también se vigila
 
-  const autoMonitorContainer = document.querySelector(".auto-monitor");
   const autoMonitorCheck = document.getElementById("autoMonitorCheck");
   const autoMonitorSelect = document.getElementById("autoMonitorSelect");
 
-  // Mostrar el contenedor de resultados siempre (independientemente del check)
-  casterContainer.style.display = "block";
+  // Mostrar la partida y su pie (paginación, monitoreo y dashboard)
+  casterContainer.style.display = "flex";
+  casterContainer.closest(".caster-main").classList.remove("sin-partida");
 
-  // Habilitar el panel de configuración pero dejar el check marcado y disparar evento
-  autoMonitorContainer.style.visibility = "visible";
   autoMonitorCheck.disabled = false;
   autoMonitorCheck.checked = true; // ✅ marcarlo automáticamente
   autoMonitorSelect.disabled = false;
@@ -557,8 +439,9 @@ async function obtenerPartidasCaster(profileId) {
   // pantalla.
   const miRequestId = ++obtenerPartidasRequestId;
 
+  limpiarPiePartida();
   casterContainer.innerHTML = `<div class="hint">Buscando partidas... <span class="loader-circle"></span></div>`;
-  casterContainer.style.display = "block"; // aseguramos que el contenedor esté visible
+  casterContainer.style.display = "flex"; // aseguramos que el contenedor esté visible
 
   // 🔹 La API pública de AoE2 Companion tiene un límite de peticiones bajo
   // (la vimos rechazar con 429 varias veces solo en esta sesión). Antes,
@@ -608,7 +491,7 @@ async function obtenerPartidasCaster(profileId) {
       // dashboard" justo cuando el usuario lo pulsa hacía que el clic se
       // perdiera y el botón pareciera inactivo.
       if (
-        casterContainer.querySelector("#btnDashboard") &&
+        casterContainer.querySelector(".match-head") &&
         firmaPartidas(nuevas) === firmaPartidas(currentMatches)
       ) {
         return;
@@ -896,8 +779,17 @@ async function abrirDashboard(match) {
 // =============================
 // Render una partida con paginación
 // =============================
+function limpiarPiePartida() {
+  const paginacion = document.getElementById("casterPaginacion");
+  const accion = document.getElementById("casterAccion");
+  if (paginacion) paginacion.innerHTML = "";
+  if (accion) accion.innerHTML = "";
+}
+
 function renderCasterMatch() {
+  if (!casterContainer) return;
   casterContainer.innerHTML = "";
+  limpiarPiePartida();
   if (!Array.isArray(currentMatches) || currentMatches.length === 0) {
     casterContainer.innerHTML = `<div class="hint">No se encontraron partidas recientes.</div>`;
     return;
@@ -922,40 +814,39 @@ function renderCasterMatch() {
   team1 = team1.sort((a, b) => (a.color ?? 0) - (b.color ?? 0));
   team2 = team2.sort((a, b) => (a.color ?? 0) - (b.color ?? 0));
 
-  const enVivo = !match.finished && currentPage === 0;
+  const partidaEnVivo = !match.finished && currentPage === 0;
   const verEnElJuego = !match.finished && !match.abandoned && match.matchId ? botonVerEnElJuego(match.matchId) : "";
   const modo = [match.leaderboardName, match.gameModeName].filter(Boolean).join(" · ");
 
-  const card = document.createElement("section");
-  card.className = "card match-card";
-  card.innerHTML = `
+  casterContainer.innerHTML = `
     <div class="match-head">
       <div class="map-thumb">${match.mapImageUrl ? `<img src="${match.mapImageUrl}" alt="${escapeHtml(match.mapName || "")}" />` : icono("map", 34)}</div>
       <div class="match-info">
         <div class="match-title">
           <h2>${escapeHtml(match.mapName || "-")}</h2>
-          ${enVivo ? `<span class="live">${icono("wave", 15, 'class="w"')}EN VIVO</span>` : ""}
-          ${verEnElJuego}
+          ${partidaEnVivo ? `<span class="live">${icono("wave", 15, 'class="w"')}EN VIVO</span>` : ""}
         </div>
         <span class="match-sub">${escapeHtml(modo)}</span>
         <span class="match-date">Inicio: ${formatearFechaLocal(match.started)}</span>
       </div>
+      ${verEnElJuego}
     </div>
     <div class="match-teams"></div>
-    <div class="match-foot"></div>
   `;
 
-  const equipos = card.querySelector(".match-teams");
+  const equipos = casterContainer.querySelector(".match-teams");
   equipos.appendChild(createTeamBox("Equipo 1", team1, winnerTeam === "team1"));
+  equipos.insertAdjacentHTML("beforeend", `<span class="vs">VS</span>`);
   equipos.appendChild(createTeamBox("Equipo 2", team2, winnerTeam === "team2"));
 
-  // Paginación + botón del dashboard
-  const pagination = document.createElement("div");
-  pagination.className = "pagination";
-  pagination.innerHTML = `
-    <button class="btn btn-ghost compact" id="prevPage" aria-label="Partida anterior" ${currentPage === 0 ? "disabled" : ""}>${icono("chevL", 18)}</button>
-    <span>Partida <b>${currentPage + 1}</b> de <b>${currentMatches.length}</b></span>
-    <button class="btn btn-ghost compact" id="nextPage" aria-label="Partida siguiente" ${currentPage === currentMatches.length - 1 ? "disabled" : ""}>${icono("chevR", 18)}</button>
+  // Paginación + botón del dashboard, en el pie de la tarjeta
+  const paginacion = document.getElementById("casterPaginacion");
+  paginacion.innerHTML = `
+    <div class="pagination">
+      <button class="btn btn-ghost compact" id="prevPage" aria-label="Partida anterior" ${currentPage === 0 ? "disabled" : ""}>${icono("chevL", 18)}</button>
+      <span>Partida <b>${currentPage + 1}</b> de <b>${currentMatches.length}</b></span>
+      <button class="btn btn-ghost compact" id="nextPage" aria-label="Partida siguiente" ${currentPage === currentMatches.length - 1 ? "disabled" : ""}>${icono("chevR", 18)}</button>
+    </div>
   `;
 
   const dashboardButton = document.createElement("button");
@@ -964,12 +855,7 @@ function renderCasterMatch() {
   dashboardButton.className = "btn btn-primary btn-dashboard";
   dashboardButton.innerHTML = `Ver dashboard ${icono("arrow", 18)}`;
   dashboardButton.addEventListener("click", () => abrirDashboard(match));
-
-  const pie = card.querySelector(".match-foot");
-  pie.appendChild(pagination);
-  pie.appendChild(dashboardButton);
-
-  casterContainer.appendChild(card);
+  document.getElementById("casterAccion").appendChild(dashboardButton);
 
   document.getElementById("prevPage")?.addEventListener("click", () => {
     if (currentPage > 0) {
@@ -1209,8 +1095,7 @@ function stopAutoMonitorVisual() {
 function destroyCasterBuscarSection() {
   clearInterval(monitorInterval);
   clearInterval(window.countdownTimer);
-  detenerRefrescoEnVivo();
-  clearTimeout(enVivoTimer);
+  clearTimeout(casterDebounceTimer);
 
   const indicator = document.getElementById("autoMonitorIndicator");
   if (indicator) {
@@ -1239,17 +1124,20 @@ function destroyCasterBuscarSection() {
 document.addEventListener("sectionChange", (e) => {
   if (e.detail === "casterBuscar") {
     initCasterBuscarSection();
+    const volviendoDelDashboard = window.__regresarCasterBuscar;
+    window.__regresarCasterBuscar = false;
 
-    // 🔹 Si venimos del botón "Volver" del dashboard, restauramos automáticamente
-    // la última búsqueda (jugador) en vez de empezar desde cero.
-    if (window.__regresarCasterBuscar && lastCasterSearch) {
-      window.__regresarCasterBuscar = false;
-      seleccionarJugadorCaster(lastCasterSearch.profileId, lastCasterSearch.playerName);
-
-      // Foco en el campo de búsqueda con el nick seleccionado: basta con
-      // Supr y escribir el siguiente jugador.
-      casterInput.focus();
-      casterInput.select();
+    if (lastCasterSearch) {
+      // Se vuelve a mostrar lo que se estaba viendo (sin moverlo en el historial)
+      seleccionarJugadorCaster(lastCasterSearch.profileId, lastCasterSearch.playerName, { historial: false });
+      if (volviendoDelDashboard) {
+        // Foco en el campo de búsqueda con el nick seleccionado: basta con
+        // Supr y escribir el siguiente jugador.
+        casterInput.focus();
+        casterInput.select();
+      }
+    } else {
+      mostrarPartidaInicial();
     }
   } else {
     destroyCasterBuscarSection();

@@ -2,6 +2,9 @@
 // Íconos (trazo, heredan el color del texto). Los usan todos los scripts.
 // =============================
 const ICONOS = {
+  shield: '<path d="M12 3 4.5 6v5.5c0 4.5 3.2 7.9 7.5 9.5 4.3-1.6 7.5-5 7.5-9.5V6z" fill="currentColor" fill-opacity=".22"/>',
+  clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+  user: '<circle cx="12" cy="8" r="3.5"/><path d="M5 20c0-3.6 3.1-6 7-6s7 2.4 7 6"/>',
   eye: '<path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
   x: '<path d="M6 6l12 12M18 6 6 18"/>',
   search: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/>',
@@ -42,7 +45,7 @@ const navLinks = document.querySelectorAll('.nav a[data-section]');
 
 /**
  * Marca como activa la pestaña de la sección actual.
- * El dashboard de una partida ("caster") pertenece a la pestaña "Análisis".
+ * El dashboard de una partida ("caster") pertenece a la pestaña "Partidas".
  */
 function marcarPestana(target) {
   const pestana = target === 'caster' ? 'casterBuscar' : target;
@@ -52,7 +55,22 @@ function marcarPestana(target) {
     if (activa) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');
   });
+  // "Herramientas" queda marcado cuando se está en una de ellas
+  const menu = document.getElementById('menuHerramientas');
+  if (menu) {
+    menu.classList.toggle('on', pestana === 'smurf' || pestana === 'jugadores');
+    menu.open = false;
+  }
 }
+
+// El menú "Herramientas" se cierra al hacer clic fuera o con Esc
+document.addEventListener('click', e => {
+  const menu = document.getElementById('menuHerramientas');
+  if (menu?.open && !menu.contains(e.target)) menu.open = false;
+});
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') document.getElementById('menuHerramientas')?.removeAttribute('open');
+});
 
 /**
  * Cambia de sección mostrando solo la seleccionada.
@@ -77,7 +95,7 @@ function mostrarSeccion(target) {
 
 // =============================
 // Eventos: cualquier elemento con data-section (pestañas, logo,
-// botones y tarjetas del inicio) abre esa sección
+// y el menú de herramientas) abre esa sección
 // =============================
 document.addEventListener('click', e => {
   const link = e.target.closest('[data-section]');
@@ -87,8 +105,8 @@ document.addEventListener('click', e => {
 });
 
 // =============================
-// Cargar automáticamente la sección "inicio" al abrir la página
+// Al abrir la página se entra directamente en "Partidas"
 // =============================
 window.addEventListener('load', () => {
-  mostrarSeccion('inicio');
+  mostrarSeccion('casterBuscar');
 });

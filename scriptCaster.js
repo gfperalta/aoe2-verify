@@ -314,7 +314,7 @@ function initCasterSection() {
 
   casterSection.innerHTML = `
     <div class="dash-bar">
-      <button class="btn btn-ghost btn-volver-busqueda" type="button">${icono("back", 18)}Volver a la búsqueda</button>
+      <button class="btn btn-ghost btn-volver-busqueda" type="button">${icono("back", 18)}Volver a Partidas</button>
 
       <div class="dash-match">
         <span class="map-thumb">${dashboardData.mapImageUrl ? `<img src="${dashboardData.mapImageUrl}" alt="" />` : icono("map", 20)}</span>
