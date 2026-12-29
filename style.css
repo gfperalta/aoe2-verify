@@ -426,6 +426,13 @@ main { flex: 1; min-height: 0; display: flex; }
 .bloque + .bloque { border-top: 1px solid var(--line); padding-top: 8px; }
 .bloque-titulo { display: flex; align-items: center; gap: 6px; padding: 0 8px 4px; }
 .bloque-titulo.vivo { gap: 8px; }
+/* Recientes y Tu clan: acordeones */
+.bloque-titulo.acordeon { width: 100%; padding: 4px 8px; background: none; border: 0; border-radius: 6px; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.bloque-titulo.acordeon:hover { background: rgba(148, 163, 255, 0.08); }
+.bloque-titulo.acordeon b { color: var(--mu); font-size: 12px; font-weight: 600; }
+.bloque-titulo.acordeon .flecha { margin-left: auto; color: var(--mu); transition: transform 0.15s; }
+.bloque-titulo.acordeon[aria-expanded="true"] .flecha { transform: rotate(90deg); }
+.bloque .rejilla[hidden] { display: none; }
 .bloque-titulo.vivo .label, .bloque-titulo.vivo b { color: #ff8190; }
 .bloque-titulo.vivo b { font-size: 13px; }
 .punto { width: 8px; height: 8px; border-radius: 50%; background: var(--red); animation: onda 1.6s infinite; }
@@ -748,7 +755,7 @@ th.col-elo-max .elo-title { text-align: right; }
 .admin-tabla .c-fecha { width: 100px; }
 .admin-tabla .c-paises { width: 108px; }
 .admin-tabla .c-pais { width: 44%; }
-/* Panel de salas (Ctrl+F8) */
+/* Panel de salas (Ctrl+F9) */
 .sala-tabla .c-jugador { width: 30%; }
 .sala-tabla td:last-child { white-space: normal; line-height: 1.5; }
 .sala-tabla .c-estado { width: 88px; }

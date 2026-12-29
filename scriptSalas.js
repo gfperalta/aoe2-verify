@@ -1,7 +1,7 @@
 // =============================
 // Panel oculto: quién está en sala
 // =============================
-// No aparece en ningún menú: se abre y se cierra con Ctrl+F8 (también se cierra
+// No aparece en ningún menú: se abre y se cierra con Ctrl+F9 (también se cierra
 // con Esc). Vigila tus búsquedas recientes y tu clan y marca quién está en una
 // sala esperando empezar, y quién ya está jugando.
 // Las salas llegan por una conexión en tiempo real de AoE2 Companion que solo
@@ -238,7 +238,7 @@ function cerrarPanelSalas() {
 
 document.addEventListener("keydown", (e) => {
   const soloCtrl = e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey;
-  if (soloCtrl && e.key === "F8") {
+  if (soloCtrl && e.key === "F9") {
     e.preventDefault();
     if (panelSalas) cerrarPanelSalas();
     else abrirPanelSalas();
