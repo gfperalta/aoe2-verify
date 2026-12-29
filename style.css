@@ -748,6 +748,20 @@ th.col-elo-max .elo-title { text-align: right; }
 .admin-tabla .c-fecha { width: 100px; }
 .admin-tabla .c-paises { width: 108px; }
 .admin-tabla .c-pais { width: 44%; }
+/* Panel de salas (Ctrl+F8) */
+.sala-tabla .c-jugador { width: 30%; }
+.sala-tabla td:last-child { white-space: normal; line-height: 1.5; }
+.sala-tabla .c-estado { width: 88px; }
+.sala-tabla tr.en-sala td { background: rgba(242, 203, 77, 0.1); }
+.sala-tabla .vacio { color: var(--mu); }
+.estado, .tipo { display: inline-block; border-radius: 6px; font-weight: 600; text-transform: uppercase; }
+.estado { padding: 2px 7px; font-size: 10.5px; }
+.estado.sala { background: var(--gold); color: #1b1605; }
+.estado.jugando { background: rgba(255, 84, 104, 0.16); color: var(--red); }
+.tipo { padding: 1px 5px; margin-right: 4px; font-size: 9.5px; border: 1px solid var(--line2); color: var(--mu); }
+.tipo.ranked { border-color: var(--mint); color: var(--mint); }
+/* que la etiqueta de Netlify no tape las esquinas de los paneles ocultos */
+body:has(#nl-badge-frame) .admin-overlay { padding-bottom: 66px; }
 
 /* ---------- Pantalla de carga ---------- */
 .loader-screen {
