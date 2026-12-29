@@ -175,7 +175,9 @@ function conectarEnVivo() {
 
   // Si el servidor tarda demasiado en responder: no dejar la página esperando
   // y, si tampoco abre, cerrar para reintentar (o pasar al respaldo)
-  setTimeout(marcarListo, 5000);
+  setTimeout(() => {
+    if (socket === ws) marcarListo();
+  }, 6000);
   const limite = setTimeout(() => {
     if (socket === ws && ws.readyState !== 1) ws.close();
   }, 10000);
@@ -199,7 +201,7 @@ function conectarEnVivo() {
       recalcularEnVivo(ids);
       enVivoListo = true;
       avisarCambio();
-    }, 2500);
+    }, 3500);
   };
 
   ws.onmessage = (mensaje) => {
@@ -338,7 +340,10 @@ function abrirQuienEres() {
     cerrar();
     miembrosClan = [];
     enVivoListo = false;
-    socketIds = ""; // forzar una conexión nueva, aunque la lista sea la misma
+    const anterior = socket; // se descarta junto con sus temporizadores
+    socket = null;
+    socketIds = "";
+    anterior?.close();
     pintarMiJugador();
     avisarCambio();
     if (typeof alCambiarMiJugador === "function") alCambiarMiJugador();
@@ -406,10 +411,17 @@ function abrirQuienEres() {
 function iniciarJugador() {
   pintarMiJugador();
   if (obtenerMiJugador()) {
-    refrescarMiPerfil().then(cargarClan).then(conectarEnVivo);
-    // Mientras llega la lista del clan, ya se vigila lo que se conoce
+    const yo = obtenerMiJugador();
     const cache = leerJSON(localStorage, CLAN_CACHE_KEY);
-    if (cache && cache.clan === obtenerMiJugador().clan) miembrosClan = cache.miembros || [];
+    const hayCache = !!cache && cache.clan === yo.clan;
+    if (hayCache) miembrosClan = cache.miembros || [];
+    refrescarMiPerfil().then(cargarClan).then(conectarEnVivo);
+    // Si falta la lista del clan se espera a tenerla: conectar antes haría creer
+    // que no hay nadie en vivo y se mostraría la partida equivocada
+    if (yo.clan && !hayCache) {
+      setTimeout(marcarListo, 20000);
+      return;
+    }
   } else if (!leerJSON(sessionStorage, OMITIR_KEY)) {
     abrirQuienEres();
   }
