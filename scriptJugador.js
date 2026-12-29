@@ -19,7 +19,7 @@ const CLAN_MAX_PAGINAS = 15; // 20 jugadores por página
 const PARTIDA_MAX_HORAS = 4; // una partida "sin fin" más vieja se considera abandonada
 
 let miembrosClan = []; // [{ profileId, name }]
-const enVivo = new Map(); // profileId (texto) -> { started }
+const enVivo = new Map(); // profileId (texto) -> { started, matchId }
 let enVivoListo = false; // ya se sabe quién está jugando (o se dejó de esperar)
 
 function leerJSON(almacen, clave) {
@@ -131,7 +131,7 @@ function recalcularEnVivo(vigilados) {
     const jugadores = partida.players || (partida.teams || []).flatMap((t) => t.players || []);
     for (const j of jugadores) {
       const id = String(j.profileId);
-      if (conjunto.has(id) && !(enVivo.get(id)?.started > inicio)) enVivo.set(id, { started: inicio });
+      if (conjunto.has(id) && !(enVivo.get(id)?.started > inicio)) enVivo.set(id, { started: inicio, matchId: partida.matchId });
     }
   }
 }
@@ -241,7 +241,9 @@ function conectarEnVivo() {
 
 async function consultarRecientes() {
   if (document.hidden) return;
-  for (const r of obtenerBusquedasRecientes()) {
+  const yo = obtenerMiJugador(); // tú también, para abrir tu partida cuando empiece
+  const lista = [...(yo ? [yo] : []), ...obtenerBusquedasRecientes().filter((r) => r.profileId !== yo?.profileId)];
+  for (const r of lista) {
     if (!respaldo) return;
     const id = String(r.profileId);
     try {
@@ -251,7 +253,7 @@ async function consultarRecientes() {
       if (!res.ok) continue;
       const m = (await res.json()).matches?.[0];
       const inicio = m ? new Date(m.started).getTime() : 0;
-      if (m && !m.finished && (Date.now() - inicio) / 3600000 <= PARTIDA_MAX_HORAS) enVivo.set(id, { started: inicio });
+      if (m && !m.finished && (Date.now() - inicio) / 3600000 <= PARTIDA_MAX_HORAS) enVivo.set(id, { started: inicio, matchId: m.matchId });
       else enVivo.delete(id);
     } catch {
       /* sin conexión: se reintenta en la próxima vuelta */

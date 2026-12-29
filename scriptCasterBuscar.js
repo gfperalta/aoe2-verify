@@ -221,6 +221,7 @@ function pintarListas() {
 function alCambiarEnVivo() {
   pintarListas();
   mostrarPartidaInicial();
+  abrirMiPartidaEnVivo();
 }
 
 // Al entrar: tu partida si estás jugando; si no, la de quien empezó más
@@ -253,6 +254,84 @@ function mostrarPartidaInicial() {
 function alCambiarMiJugador() {
   partidaInicialMostrada = false;
   lastCasterSearch = null;
+}
+
+// =============================
+// Si tú estás jugando, se abre el dashboard de tu partida
+// =============================
+// Una vez por partida: si vuelves a Partidas no se abre de nuevo. No interrumpe
+// las herramientas (Smurf, Extraer datos): se abre al volver a Partidas.
+const misPartidasAtendidas = new Set(); // matchId ya abiertos (o que no se pueden abrir)
+const MAX_INTENTOS_MI_PARTIDA = 12;     // la API puede tardar en publicar la partida
+let buscandoMiPartida = false;
+let reintentoMiPartida = null;
+let intentosMiPartida = { id: null, n: 0 };
+
+function puedeAbrirMiPartida() {
+  if (document.querySelector(".quien-overlay")) return false;
+  const seccion = document.querySelector(".content-section.active")?.id;
+  return seccion === "casterBuscar" || seccion === "caster";
+}
+
+function reintentarMiPartida(id) {
+  if (intentosMiPartida.id !== id) intentosMiPartida = { id, n: 0 };
+  if (++intentosMiPartida.n >= MAX_INTENTOS_MI_PARTIDA) {
+    misPartidasAtendidas.add(id); // se deja de insistir
+    return;
+  }
+  reintentoMiPartida = setTimeout(() => {
+    reintentoMiPartida = null;
+    abrirMiPartidaEnVivo();
+  }, 5000);
+}
+
+async function abrirMiPartidaEnVivo() {
+  const yo = obtenerMiJugador();
+  const enCurso = yo && enVivo.get(String(yo.profileId));
+  if (!enCurso || misPartidasAtendidas.has(String(enCurso.matchId))) return;
+  if (buscandoMiPartida || reintentoMiPartida || cargandoDashboard || !puedeAbrirMiPartida()) return;
+
+  const id = String(enCurso.matchId);
+  // Si ya se está viendo esa partida no hay nada que hacer
+  if (document.getElementById("caster").classList.contains("active") && String(window.dashboardData?.matchId) === id) {
+    misPartidasAtendidas.add(id);
+    return;
+  }
+
+  buscandoMiPartida = true;
+  let match = null;
+  try {
+    const datos = await fetchJsonApi(
+      `https://data.aoe2companion.com/api/matches?direction=forward&profile_ids=${yo.profileId}&page=1&language=es&_=${Date.now()}`,
+      2
+    );
+    match = (datos.matches || []).find((m) => String(m.matchId) === id && !m.finished) || null;
+  } catch (err) {
+    console.error("No se pudo cargar tu partida en vivo:", err);
+  } finally {
+    buscandoMiPartida = false;
+  }
+
+  if (!match) return reintentarMiPartida(id);
+  if (!puedeAbrirMiPartida()) return; // mientras tanto se pasó a otra herramienta
+  // El dashboard solo admite partidas de dos equipos; las demás quedan en Partidas
+  if ((match.teams || []).length !== 2) {
+    misPartidasAtendidas.add(id);
+    return;
+  }
+
+  misPartidasAtendidas.add(id);
+  // Tu partida pasa a ser "lo que se está viendo": los rivales se calculan
+  // respecto a ti y "Volver a Partidas" regresa a tu partida
+  lastCasterSearch = { profileId: yo.profileId, playerName: yo.name };
+  partidaInicialMostrada = true;
+  clearInterval(toastTimer);
+  document.getElementById("toastOverlay")?.remove();
+
+  if (!(await abrirDashboard(match, { silencioso: true }))) {
+    misPartidasAtendidas.delete(id);
+    reintentarMiPartida(id);
+  }
 }
 
 // =============================
@@ -735,8 +814,8 @@ function precargarDashboard(match) {
   iniciarCargaPartida(match).fase1.catch(() => {}); // el error se muestra al abrirlo
 }
 
-async function abrirDashboard(match) {
-  if (cargandoDashboard) return;
+async function abrirDashboard(match, { silencioso = false } = {}) {
+  if (cargandoDashboard) return false;
 
   const equipos = match?.teams || [];
   if (equipos.length > 2) {
@@ -745,7 +824,7 @@ async function abrirDashboard(match) {
       "La partida que está intentando abrir tiene más de dos equipos,\n" +
       "por lo tanto, el Dashboard no se abrirá."
     );
-    return;
+    return false;
   }
 
   cargandoDashboard = true;
@@ -766,9 +845,11 @@ async function abrirDashboard(match) {
 
     // 🔹 Disparamos el cambio de sección hacia "caster"
     document.dispatchEvent(new CustomEvent("sectionChange", { detail: "caster" }));
+    return true;
   } catch (err) {
     console.error("Error general al obtener datos de jugadores reales y smurfs:", err);
-    alert("❌ Error al obtener los datos. Inténtalo de nuevo.");
+    if (!silencioso) alert("❌ Error al obtener los datos. Inténtalo de nuevo.");
+    return false;
   } finally {
     // Pase lo que pase, la pantalla de carga no puede quedar pegada
     loader.classList.remove("active");
@@ -905,6 +986,7 @@ function createTeamBox(title, players, isWinner = false) {
 // Monitoreo automático
 // =============================
 function toggleAutoMonitor(e) {
+  if (!casterContainer || !document.getElementById("autoMonitorIndicator")) return; // ya no está la página
   monitorActive = e.target.checked;
 
   clearInterval(monitorInterval);
@@ -1033,7 +1115,14 @@ async function checkForUpdates() {
       // El aviso de "partida nueva" (con su autoclick a los 10s) sólo
       // tiene sentido cuando de verdad hay algo nuevo que comparar contra
       // lo anterior — nunca en la primera observación.
-      if (isNewMatch || matchStateChanged) {
+      // (tu propia partida se abre sola: ver abrirMiPartidaEnVivo)
+      const esMiJugador = String(selectedCasterProfileId) === String(obtenerMiJugador()?.profileId);
+      // Respaldo por si la conexión en vivo no avisó de tu partida nueva
+      if (esMiJugador && isNewMatch && !latest.finished) {
+        enVivo.set(String(selectedCasterProfileId), { started: new Date(latest.started).getTime(), matchId: latest.matchId });
+        abrirMiPartidaEnVivo();
+      }
+      if ((isNewMatch || matchStateChanged) && !esMiJugador) {
         // Mientras corre la cuenta regresiva del aviso, se va cargando en
         // segundo plano la información del dashboard.
         precargarDashboard(latest);
@@ -1096,6 +1185,7 @@ function destroyCasterBuscarSection() {
   clearInterval(monitorInterval);
   clearInterval(window.countdownTimer);
   clearTimeout(casterDebounceTimer);
+  obtenerPartidasRequestId++; // las respuestas en camino ya no se dibujan
 
   const indicator = document.getElementById("autoMonitorIndicator");
   if (indicator) {
@@ -1139,6 +1229,7 @@ document.addEventListener("sectionChange", (e) => {
     } else {
       mostrarPartidaInicial();
     }
+    abrirMiPartidaEnVivo();
   } else {
     destroyCasterBuscarSection();
   }
