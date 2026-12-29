@@ -163,12 +163,33 @@ function filaJugador(j, { conQuitar = false, alHistorial = false } = {}) {
   return fila;
 }
 
+// Recientes y Tu clan se abren y se cierran por separado; se recuerda en el navegador
+const LISTAS_ABIERTAS_KEY = "aoe2verify_listasAbiertas";
+let listasAbiertas = null; // se lee al dibujar (leerJSON vive en scriptJugador.js)
+
 function bloqueLista(titulo, icon, clase, jugadores, opciones) {
+  listasAbiertas ||= { reciente: true, clan: false, ...leerJSON(localStorage, LISTAS_ABIERTAS_KEY) };
   const bloque = document.createElement("div");
   bloque.className = "bloque";
-  bloque.innerHTML = `<div class="bloque-titulo"><span class="marca ${clase}">${icono(icon, 14)}</span><span class="label">${titulo}</span></div><div class="rejilla"></div>`;
+  bloque.innerHTML = `
+    <button type="button" class="bloque-titulo acordeon" aria-controls="lista-${clase}">
+      <span class="marca ${clase}">${icono(icon, 14)}</span><span class="label">${titulo}</span><b class="num">${jugadores.length}</b>${icono("chevR", 14, 'class="flecha" aria-hidden="true"')}
+    </button>
+    <div class="rejilla" id="lista-${clase}"></div>`;
+  const boton = bloque.querySelector(".acordeon");
   const rejilla = bloque.querySelector(".rejilla");
   jugadores.forEach((j) => rejilla.appendChild(filaJugador(j, opciones)));
+
+  const aplicar = () => {
+    boton.setAttribute("aria-expanded", String(listasAbiertas[clase]));
+    rejilla.hidden = !listasAbiertas[clase];
+  };
+  boton.addEventListener("click", () => {
+    listasAbiertas[clase] = !listasAbiertas[clase];
+    guardarJSON(localStorage, LISTAS_ABIERTAS_KEY, listasAbiertas);
+    aplicar();
+  });
+  aplicar();
   return bloque;
 }
 
@@ -208,12 +229,14 @@ function pintarListas() {
     .sort((a, b) => a.name.localeCompare(b.name, "es", { sensitivity: "base" }));
 
   const desplazado = restoCaja.scrollTop;
+  const enfocado = document.activeElement?.closest("#listaResto .acordeon")?.getAttribute("aria-controls");
   restoCaja.innerHTML = "";
   if (resto.length) restoCaja.appendChild(bloqueLista("Recientes", "clock", "reciente", resto, { conQuitar: true, alHistorial: true }));
   if (clan.length) restoCaja.appendChild(bloqueLista("Tu clan · A–Z", "shield", "clan", clan));
   if (!resto.length && !clan.length) {
     restoCaja.innerHTML = `<p class="vacio">${yo ? "Aquí aparecerán tus búsquedas y tu clan." : "Aquí aparecerán tus búsquedas recientes."}</p>`;
   }
+  if (enfocado) restoCaja.querySelector(`[aria-controls="${enfocado}"]`)?.focus({ preventScroll: true });
   restoCaja.scrollTop = desplazado;
 }
 
