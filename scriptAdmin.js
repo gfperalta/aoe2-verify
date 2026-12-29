@@ -25,7 +25,7 @@ function banderaPais(codigo) {
 
 function fechaHora(t) {
   return new Date(t).toLocaleString("es-CL", {
-    day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit",
+    day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false,
   });
 }
 
@@ -123,12 +123,13 @@ function renderPanelAdmin(cuerpo, datos) {
       <div class="admin-col">
         <h3 class="label">Jugadores más buscados</h3>
         <div class="yscroll">
-          <table class="smurf-table">
+          <table class="smurf-table admin-tabla">
+            <colgroup><col class="c-num"><col><col class="c-veces"><col class="c-fecha"><col class="c-paises"></colgroup>
             <thead><tr><th>#</th><th>Jugador</th><th class="r">Veces</th><th>Última</th><th>Países</th></tr></thead>
             <tbody>${ranking.map((j, i) => `
               <tr>
                 <td class="num">${i + 1}</td>
-                <td><a class="companion-link" href="https://aoe2companion.com/profile/${encodeURIComponent(j.id)}" target="_blank" rel="noopener noreferrer"><strong>${escapeHtml(j.nombre)}</strong></a></td>
+                <td title="${escapeHtml(j.nombre)}"><a class="companion-link" href="https://aoe2companion.com/profile/${encodeURIComponent(j.id)}" target="_blank" rel="noopener noreferrer"><strong>${escapeHtml(j.nombre)}</strong></a></td>
                 <td class="r num">${j.veces}</td>
                 <td>${fechaHora(j.ultima)}</td>
                 <td>${[...j.paises].slice(0, 4).map(banderaPais).join(" ")}</td>
@@ -139,13 +140,14 @@ function renderPanelAdmin(cuerpo, datos) {
       <div class="admin-col">
         <h3 class="label">Últimas búsquedas</h3>
         <div class="yscroll">
-          <table class="smurf-table">
+          <table class="smurf-table admin-tabla">
+            <colgroup><col class="c-fecha"><col><col class="c-pais"></colgroup>
             <thead><tr><th>Cuándo</th><th>Jugador</th><th>País</th></tr></thead>
             <tbody>${recientes.map((ev) => `
               <tr>
                 <td>${fechaHora(ev.t)}</td>
-                <td><strong>${escapeHtml(ev.nombre)}</strong></td>
-                <td><span class="admin-pais">${banderaPais(ev.pais)}${escapeHtml(nombrePais(ev.pais))}</span></td>
+                <td title="${escapeHtml(ev.nombre)}"><strong>${escapeHtml(ev.nombre)}</strong></td>
+                <td title="${escapeHtml(nombrePais(ev.pais))}"><span class="admin-pais">${banderaPais(ev.pais)}${escapeHtml(nombrePais(ev.pais))}</span></td>
               </tr>`).join("")}</tbody>
           </table>
         </div>

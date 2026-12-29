@@ -738,6 +738,16 @@ th.col-elo-max .elo-title { text-align: right; }
 .admin-col { min-height: 0; display: flex; flex-direction: column; gap: 8px; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
 .admin-col .label { flex: none; padding: 10px 14px 0; }
 .admin-pais { display: inline-flex; align-items: center; gap: 8px; }
+/* Columnas de ancho fijo: la tabla nunca es más ancha que su recuadro */
+.admin-col .yscroll { overflow-x: hidden; }
+.admin-tabla { table-layout: fixed; font-size: 12.5px; }
+.admin-tabla th, .admin-tabla td { padding: 8px 8px; overflow: hidden; text-overflow: ellipsis; }
+.admin-tabla th { letter-spacing: 0.3px; }
+.admin-tabla .c-num { width: 38px; }
+.admin-tabla .c-veces { width: 58px; }
+.admin-tabla .c-fecha { width: 100px; }
+.admin-tabla .c-paises { width: 108px; }
+.admin-tabla .c-pais { width: 44%; }
 
 /* ---------- Pantalla de carga ---------- */
 .loader-screen {
